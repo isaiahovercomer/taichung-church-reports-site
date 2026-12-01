@@ -32,7 +32,7 @@ var RptCore = (function () {
   // version 6：總管理者批次刪除行動（actions.deleteMany）
   // version 5：登入時回傳首頁資料（auth.verifyCode withBoot）
   // version 4：行動日期區間（endDate）、防重複建立（requestId、同名同日合併）、刪除行動（actions.delete）
-  var RPT_VERSION_ = 9;
+  var RPT_VERSION_ = 10;
   var RPT_ADMIN_SEED_EMAILS_ = ['isaiah.overcomer@gmail.com'];
   var RPT_MAIL_SUBJECT_ = '台中市召會行動報導協作平台 登入驗證碼';
   var RPT_MAIL_SENDER_NAME_ = '台中市召會行動報導協作平台';
@@ -93,7 +93,7 @@ var RptCore = (function () {
     correctionNotes:
       '使用台灣繁體中文與全形標點。只修正錯字、同音字、標點與斷句，不增刪內容、不改寫語氣，保留講員原話；口頭禪（嗯、那個）可以刪除。人名、地名照原文，不確定時不要猜。',
     summaryNotes:
-      '用條列整理：一、行動概要（時間、地點、對象、參加人數）；二、信息與分享重點；三、見證與故事（誰、發生什麼、結果）；四、數字（人數、受浸、得救、決志等）；五、決議與後續事項。每點一行、精簡，只寫錄音裡有的內容，沒有就略過該項。'
+      '用條列整理：一、行動概要（時間、地點、對象、參加人數）；二、信息與分享重點；三、見證與故事（誰、發生甚麼、結果）；四、數字（人數、受浸、得救、決志等）；五、決議與後續事項。每點一行、精簡，只寫錄音裡有的內容，沒有就略過該項。'
   };
   var RPT_CELL_MAX_ = 40000;
   var RPT_MAX_COLLABORATORS_ = 300;
@@ -864,7 +864,7 @@ var RptCore = (function () {
     var names = namesFor_(a.collaboratorNames, list);
     for (var k in f.collaboratorNames || {}) if (hasOwn_(f.collaboratorNames, k) && arrayIncludes_(list, k)) names[k] = f.collaboratorNames[k];
     a.collaboratorNames = names;
-    a.updatedAt = new Date(env.now()).toISOString();
+    a.updatedAt = nextUpdatedAt_(env, a.updatedAt);
     env.store.updateAction(a);
     return a;
   }
@@ -981,28 +981,40 @@ var RptCore = (function () {
     });
     return { deleted: deleted, failed: failed };
   }
+  function nextUpdatedAt_(env, previous) {
+    return new Date(Math.max(env.now(), (Date.parse(previous) || 0) + 1)).toISOString();
+  }
+  function checkVersion_(data, current) {
+    var version = current.updatedAt || '';
+    if (Object.prototype.toString.call(version) === '[object Date]') version = version.toISOString();
+    if (typeof data.expectedUpdatedAt !== 'string' || data.expectedUpdatedAt !== version)
+      fail_('CONFLICT', '資料已變更或版本不足；請先複製目前輸入，再重新載入並合併修改。');
+  }
   function updateAction_(env, ctx, data) {
     var a = loadAction_(env, ctx, data && data.id);
     if (!canManage_(ctx, a)) fail_('FORBIDDEN', '只有這個行動的負責人可以修改行動設定');
     var f = actionFields_(data, false, ctx.role === 'super');
-    a.name = f.name;
-    a.date = f.date;
-    a.endDate = f.endDate;
-    a.place = f.place;
-    a.description = f.description;
-    if (f.owners) a.owners = f.owners;
-    a.collaborators = collaboratorsFor_(f.collaborators || a.collaborators || [], a.owners);
-    // 姓名：有送新名單就合併（新送的優先），沒送就保留原本的
-    var mergedNames = {};
-    var k;
-    for (k in a.collaboratorNames || {}) if (hasOwn_(a.collaboratorNames, k)) mergedNames[k] = a.collaboratorNames[k];
-    for (k in f.collaboratorNames || {}) if (hasOwn_(f.collaboratorNames, k)) mergedNames[k] = f.collaboratorNames[k];
-    a.collaboratorNames = namesFor_(mergedNames, a.collaborators);
-    a.openSubmission = f.openSubmission;
-    if (f.units) a.units = assignUnitIds_(env, f.units);
-    a.defaults = f.defaults;
-    a.updatedAt = new Date(env.now()).toISOString();
     env.withLock(function () {
+      a = loadAction_(env, ctx, data.id);
+      if (!canManage_(ctx, a)) fail_('FORBIDDEN', '只有這個行動的負責人可以修改行動設定');
+      checkVersion_(data, a);
+      a.name = f.name;
+      a.date = f.date;
+      a.endDate = f.endDate;
+      a.place = f.place;
+      a.description = f.description;
+      if (f.owners) a.owners = f.owners;
+      a.collaborators = collaboratorsFor_(f.collaborators || a.collaborators || [], a.owners);
+      // 姓名：有送新名單就合併（新送的優先），沒送就保留原本的
+      var mergedNames = {};
+      var k;
+      for (k in a.collaboratorNames || {}) if (hasOwn_(a.collaboratorNames, k)) mergedNames[k] = a.collaboratorNames[k];
+      for (k in f.collaboratorNames || {}) if (hasOwn_(f.collaboratorNames, k)) mergedNames[k] = f.collaboratorNames[k];
+      a.collaboratorNames = namesFor_(mergedNames, a.collaborators);
+      a.openSubmission = f.openSubmission;
+      if (f.units) a.units = assignUnitIds_(env, f.units);
+      a.defaults = f.defaults;
+      a.updatedAt = nextUpdatedAt_(env, a.updatedAt);
       env.store.updateAction(a);
     });
     return { action: publicAction_(ctx, a) };
@@ -1027,7 +1039,7 @@ var RptCore = (function () {
       var names = namesFor_(a.collaboratorNames, list);
       if (name) names[email] = name;
       a.collaboratorNames = names;
-      a.updatedAt = new Date(env.now()).toISOString();
+      a.updatedAt = nextUpdatedAt_(env, a.updatedAt);
       env.store.updateAction(a);
     });
     var nm = {};
@@ -1048,7 +1060,7 @@ var RptCore = (function () {
       for (var i = 0; i < (a.collaborators || []).length; i++) if (a.collaborators[i] !== email) keep.push(a.collaborators[i]);
       a.collaborators = keep;
       a.collaboratorNames = namesFor_(a.collaboratorNames, keep);
-      a.updatedAt = new Date(env.now()).toISOString();
+      a.updatedAt = nextUpdatedAt_(env, a.updatedAt);
       env.store.updateAction(a);
     });
     return { action: canView_(ctx, a) ? publicAction_(ctx, a) : null, left: email === ctx.email };
@@ -1133,27 +1145,23 @@ var RptCore = (function () {
   }
   function saveMaterial_(env, ctx, data) {
     data = data || {};
-    var action = loadAction_(env, ctx, data.actionId);
-    var now = new Date(env.now()).toISOString();
-    var existing = null;
-    if (data.id) {
-      existing = env.store.getMaterial(action.id, id_(data.id, '素材 id'));
-      if (!existing) fail_('NOT_FOUND', '找不到這筆素材');
-      if (!canEditMaterial_(ctx, action, existing)) fail_('FORBIDDEN', '只能編輯自己上傳的素材');
-    }
-    var m = cleanMaterial_(env, ctx, action, data, existing);
-    if (existing) {
-      m.id = existing.id;
-      m.createdBy = existing.createdBy;
-      m.createdAt = existing.createdAt;
-    } else {
-      m.id = newId_(env, 'm');
-      m.createdBy = ctx.email;
-      m.createdAt = now;
-    }
-    m.actionId = action.id;
-    m.updatedAt = now;
+    var m, action;
     env.withLock(function () {
+      action = loadAction_(env, ctx, data.actionId);
+      var now = new Date(env.now()).toISOString();
+      var existing = null;
+      if (data.id) {
+        existing = env.store.getMaterial(action.id, id_(data.id, '素材 id'));
+        if (!existing) fail_('NOT_FOUND', '找不到這筆素材');
+        if (!canEditMaterial_(ctx, action, existing)) fail_('FORBIDDEN', '只能編輯自己上傳的素材');
+        checkVersion_(data, existing);
+      }
+      m = cleanMaterial_(env, ctx, action, data, existing);
+      m.id = existing ? existing.id : newId_(env, 'm');
+      m.createdBy = existing ? existing.createdBy : ctx.email;
+      m.createdAt = existing ? existing.createdAt : now;
+      m.actionId = action.id;
+      m.updatedAt = existing ? nextUpdatedAt_(env, existing.updatedAt) : now;
       env.store.putMaterial(action.id, m);
     });
     return { material: publicMaterial_(ctx, action, m) };

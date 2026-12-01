@@ -6,21 +6,21 @@
 //   #/r/<id>      已發佈的公開報導（免登入，sandbox iframe）
 // 所有畫面用 DOM API 建立（textContent），不使用 innerHTML。
 
-import { ApiError, createApi, detectMode } from './api.mjs?v=35d0871306';
-import { captureVideoFrame, resizePhoto } from './media.mjs?v=35d0871306';
-import { blocksToMarkdown, composeReport, groupByUnit } from '../report/compose.mjs?v=35d0871306';
-import { createSummarizer, ruleBasedSummarizer } from '../report/summarizer.mjs?v=35d0871306';
-import { canvasToJpegBytes, drawA4Ops, renderA4, renderA4Plan } from '../report/a4.mjs?v=35d0871306';
-import { mountA4Editor } from '../report/a4-editor.mjs?v=35d0871306';
-import { LAYOUTS, formatMetaLine, pageFillRatio, previewLayout, selectableLayoutIds } from '../report/a4-layout.mjs?v=35d0871306';
-import { THEMES, DEFAULT_THEME_ID, getTheme, isThemeId, themeThumbStyle } from '../report/themes.mjs?v=35d0871306';
-import { buildPdf } from '../report/pdf.mjs?v=35d0871306';
-import { createMarkdown, formatDate, formatDateRange, renderStandalone } from '../render.mjs?v=35d0871306';
-import { createTour } from './tour.mjs?v=35d0871306';
-import { helpView } from './help.mjs?v=35d0871306';
-import { createPhotoLoader } from './photos.mjs?v=35d0871306';
-import { renderRecordings, rulesEditor } from './recordings.mjs?v=35d0871306';
-import { createSnapshot } from './snapshot.mjs?v=35d0871306';
+import { ApiError, createApi, detectMode } from './api.mjs?v=d861bff86d';
+import { captureVideoFrame, resizePhoto } from './media.mjs?v=d861bff86d';
+import { blocksToMarkdown, composeReport, groupByUnit } from '../report/compose.mjs?v=d861bff86d';
+import { createSummarizer, ruleBasedSummarizer } from '../report/summarizer.mjs?v=d861bff86d';
+import { canvasToJpegBytes, drawA4Ops, renderA4, renderA4Plan } from '../report/a4.mjs?v=d861bff86d';
+import { mountA4Editor } from '../report/a4-editor.mjs?v=d861bff86d';
+import { LAYOUTS, formatMetaLine, pageFillRatio, previewLayout, selectableLayoutIds } from '../report/a4-layout.mjs?v=d861bff86d';
+import { THEMES, DEFAULT_THEME_ID, getTheme, isThemeId, themeThumbStyle } from '../report/themes.mjs?v=d861bff86d';
+import { buildPdf } from '../report/pdf.mjs?v=d861bff86d';
+import { createMarkdown, formatDate, formatDateRange, renderStandalone } from '../render.mjs?v=d861bff86d';
+import { createTour } from './tour.mjs?v=d861bff86d';
+import { helpView } from './help.mjs?v=d861bff86d';
+import { createPhotoLoader } from './photos.mjs?v=d861bff86d';
+import { renderRecordings, rulesEditor } from './recordings.mjs?v=d861bff86d';
+import { createSnapshot } from './snapshot.mjs?v=d861bff86d';
 
 const layoutNames = Object.fromEntries(LAYOUTS.map((l) => [l.id, l.name]));
 const THEME_KEY = 'rpt.report-theme';
@@ -190,7 +190,7 @@ const go = (hash) => {
 };
 
 async function getCss() {
-  if (cssText == null) cssText = await (await fetch(new URL('../styles.css?v=35d0871306', import.meta.url))).text();
+  if (cssText == null) cssText = await (await fetch(new URL('../styles.css?v=d861bff86d', import.meta.url))).text();
   return cssText;
 }
 
@@ -526,6 +526,7 @@ async function logout() {
   } catch {
     /* 已失效也沒關係 */
   }
+  clearDrafts();
   api.setToken(null);
   snapshot.clear();
   state.me = null;
@@ -1921,7 +1922,8 @@ async function renderAction(id, tab, { force = false } = {}) {
     panel.append(
       actionForm(action, async (data) => {
         // 一併送出目前的協作者名單：舊版後端（version 1）沒送就會清空名單；新版收到相同名單不影響
-        await api.call('actions.update', { ...data, id, collaborators: action.collaborators || [] });
+        if (!(Number(state.me.version) >= 10)) throw new ApiError('BACKEND_VERSION', '後端尚未更新，無法安全儲存；請聯絡管理者更新後端。');
+        await api.call('actions.update', { ...data, id, expectedUpdatedAt: action.updatedAt || '', collaborators: action.collaborators || [] });
         setStatus('已儲存行動設定');
         reload();
       }, { materials }),
@@ -2087,8 +2089,25 @@ function renderMembers(panel, action) {
 }
 
 // ---------- 素材 ----------
+function clearDrafts() {
+  for (const storage of [localStorage, sessionStorage]) {
+    try {
+      for (let i = storage.length - 1; i >= 0; i--) {
+        const key = storage.key(i);
+        if (key && key.startsWith('rpt.draft.')) storage.removeItem(key);
+      }
+    } catch { /* 儲存空間不可用 */ }
+  }
+}
+// 舊版草稿沒有帳號資訊，無法安全歸屬，進入平台時清除。
+try {
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith('rpt.draft.')) localStorage.removeItem(key);
+  }
+} catch { /* 儲存空間不可用 */ }
 function draftKey(actionId) {
-  return `rpt.draft.${mode}.${actionId}`;
+  return `rpt.draft.${mode}.${encodeURIComponent(state.me.email.toLowerCase())}.${actionId}`;
 }
 
 function renderMaterials(panel, action, materials, reload, data = {}) {
@@ -2138,7 +2157,7 @@ function renderMaterials(panel, action, materials, reload, data = {}) {
   const saveDraft = () => {
     if (form.id) return;
     try {
-      localStorage.setItem(draftKey(action.id), JSON.stringify({ kind: kind.value, unitId: unit.value, title: title.value, author: author.value, text: text.value }));
+      sessionStorage.setItem(draftKey(action.id), JSON.stringify({ kind: kind.value, unitId: unit.value, title: title.value, author: author.value, text: text.value }));
     } catch {
       /* 忽略 */
     }
@@ -2193,12 +2212,13 @@ function renderMaterials(panel, action, materials, reload, data = {}) {
   }
   function resetForm(m) {
     form.id = m ? m.id : null;
+    form.updatedAt = m ? (m.updatedAt || '') : null;
     form.photos = m ? m.photos.map((p) => ({ ...p })) : [];
     form.videos = m ? m.videos.map((v) => ({ ...v })) : [];
     let draft = {};
     if (!m) {
       try {
-        draft = JSON.parse(localStorage.getItem(draftKey(action.id)) || '{}');
+        draft = JSON.parse(sessionStorage.getItem(draftKey(action.id)) || '{}');
       } catch {
         draft = {};
       }
@@ -2304,20 +2324,22 @@ function renderMaterials(panel, action, materials, reload, data = {}) {
     ),
     field('作者署名（選填）', author),
     field('標題', title),
-    field('文字', text, '可以分段；未送出的文字會暫存在這台裝置，送出後以後端為準。'),
+    field('文字', text, '可以分段；未送出的文字暫存在此分頁，登出或關閉分頁時清除；送出後以後端為準。'),
     field('照片（可多張，會縮到最長邊 1600px）', photoInput),
     photoList,
     h('fieldset', { class: 'field' }, h('legend', { class: 'label', text: '影片' }), h('div', { class: 'row-2' }, videoUrl, videoTitle), h('div', { class: 'actions' }, addLink), field(`或上傳影片檔（上限 ${state.me.videoMaxMb}MB）`, videoFile), videoProgress, videoList),
     err,
-    h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'submit', text: '送出素材' }), cancelBtn),
+    h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'submit', text: '送出素材' }), cancelBtn, h('button', { class: 'btn', type: 'button', text: '清除草稿', onclick: () => { sessionStorage.removeItem(draftKey(action.id)); resetForm(); } })),
   );
   guardSubmit(editor, async (ev) => {
     ev.preventDefault();
     err.textContent = '';
     try {
+      if (form.id && !(Number(state.me.version) >= 10)) throw new ApiError('BACKEND_VERSION', '後端尚未更新，無法安全儲存；請聯絡管理者更新後端。');
       await api.call('materials.save', {
         actionId: action.id,
         id: form.id || undefined,
+        expectedUpdatedAt: form.id ? form.updatedAt : undefined,
         kind: kind.value,
         unitId: units.length ? unit.value : undefined,
         title: title.value,
@@ -2327,7 +2349,7 @@ function renderMaterials(panel, action, materials, reload, data = {}) {
         videos: form.videos,
       });
       const wasNew = !form.id;
-      if (wasNew) localStorage.removeItem(draftKey(action.id));
+      if (wasNew) sessionStorage.removeItem(draftKey(action.id));
       try {
         localStorage.setItem(lastKindKey, kind.value);
         localStorage.setItem(lastUnitKey, unit.value);

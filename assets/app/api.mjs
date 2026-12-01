@@ -5,7 +5,7 @@
 // POST 一律用 Content-Type: text/plain（Apps Script 不支援 CORS 預檢），token 放在 body 裡。
 // localStorage 只存 session token（rpt.session.<mode>）；草稿文字由 main.mjs 另外存。
 
-import { createMemoryEnv } from '../backend/memory-env.mjs?v=35d0871306';
+import { createMemoryEnv } from '../backend/memory-env.mjs?v=d861bff86d';
 
 const DEMO_STATE_KEY = 'tcch-demo-state-v1';
 let demoPersistFailed = false;
@@ -66,7 +66,9 @@ export function detectMode(search, config = {}) {
 
 const CHUNK = 8 * 256 * 1024; // Drive resumable upload 每段需為 256 KiB 的倍數
 
-export function createApi({ mode, config, onDemoMail }) {
+export function createApi({ mode, config, onDemoMail, timeoutMs = 30000 }) {
+  let uncertainWrite = false;
+  const readActions = new Set(['ping', 'me', 'actions.list', 'actions.get', 'materials.list', 'photos.get', 'outputs.list', 'outputs.public', 'admin.list', 'boot', 'action.open', 'photos.getMany']);
   const tokenKey = `rpt.session.${mode}`;
   let token = null;
   try {
@@ -97,22 +99,28 @@ export function createApi({ mode, config, onDemoMail }) {
   const configured = mode === 'demo' || (typeof url === 'string' && /^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(url));
 
   async function call(action, data = {}) {
+    const readOnly = readActions.has(action) || /\.(list|get)$/.test(action);
+    if (!readOnly && uncertainWrite) throw new ApiError('UNCERTAIN', '先複製未儲存的內容並重新載入，確認前一次操作的結果後才能再送出。');
     const body = { action, token, data };
     let res;
     if (demo) {
       res = JSON.parse(JSON.stringify(globalThis.RptCore.handle(demo.env, JSON.parse(JSON.stringify(body)))));
     } else {
       if (!configured) throw new ApiError('NOT_CONFIGURED', '尚未設定後端網址（site.config.json 的 apiUrl）。可以先用 ?demo=1 試用示範模式。');
+      const controller = new AbortController();
+      const limit = action.startsWith('transcript.') ? Math.max(timeoutMs, 120000) : timeoutMs;
+      const timer = setTimeout(() => controller.abort(), limit);
       let r;
       try {
-        r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
-      } catch {
-        throw new ApiError('NETWORK', '無法連線到後端，請檢查網路後再試');
-      }
-      try {
+        r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow', signal: controller.signal });
         res = await r.json();
-      } catch {
-        throw new ApiError('NETWORK', `後端回應格式不正確（HTTP ${r.status}）`);
+      } catch (e) {
+        if (!readOnly) uncertainWrite = true;
+        const guidance = readOnly ? '請檢查網路後再試。' : '結果尚未確定；請先複製未儲存的內容，重新載入確認結果後再操作。';
+        if (controller.signal.aborted) throw new ApiError('TIMEOUT', `連線逾時。${guidance}`);
+        throw new ApiError('NETWORK', `連線或回應發生錯誤。${guidance}`);
+      } finally {
+        clearTimeout(timer);
       }
     }
     if (!res || res.ok !== true) {
@@ -145,18 +153,24 @@ export function createApi({ mode, config, onDemoMail }) {
         start = end;
         continue;
       }
-      if (!/^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(uploadUrl)) throw new ApiError('BAD_UPLOAD_URL', '上傳網址不正確');
-      let r;
+      let parsedUpload;
+      try { parsedUpload = new URL(uploadUrl); } catch { throw new ApiError('BAD_UPLOAD_URL', '上傳網址不正確'); }
+      const googleUpload = parsedUpload.protocol === 'https:' && parsedUpload.hostname === 'www.googleapis.com';
+      const mockUpload = mode === 'mock' && parsedUpload.origin === new URL(url).origin;
+      if ((!googleUpload && !mockUpload) || parsedUpload.username || parsedUpload.password) throw new ApiError('BAD_UPLOAD_URL', '上傳網址不正確');
+      let r, result;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Math.max(timeoutMs, 120000));
       try {
-        r = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Range': `bytes ${start}-${end - 1}/${total}` }, body: file.slice(start, end) });
+        r = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Range': `bytes ${start}-${end - 1}/${total}` }, body: file.slice(start, end), signal: controller.signal });
+        if (r.status === 200 || r.status === 201) result = await r.json();
       } catch {
-        throw new ApiError('NETWORK', '影片上傳中斷，請重試；或改貼 YouTube／Google Drive 連結');
-      }
+        throw new ApiError('UPLOAD_UNCERTAIN', '影片上傳中斷，結果尚未確定；請先查看雲端硬碟確認，再重新上傳或改貼連結。');
+      } finally { clearTimeout(timer); }
       onProgress && onProgress(end / total);
       if (r.status === 200 || r.status === 201) {
-        const j = await r.json();
-        if (!j.id) throw new ApiError('UPLOAD', '上傳完成但沒有取得檔案 id');
-        return j.id;
+        if (!result.id) throw new ApiError('UPLOAD_UNCERTAIN', '上傳完成但沒有取得檔案 id；請先確認雲端硬碟再重新上傳。');
+        return result.id;
       }
       if (r.status !== 308) throw new ApiError('UPLOAD', `影片上傳失敗（HTTP ${r.status}）`);
       const range = r.headers.get('Range');

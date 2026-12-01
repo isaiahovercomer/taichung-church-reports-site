@@ -54,7 +54,7 @@ export const THEMES = [
   {
     id: 'warm-gray',
     name: '暖灰素雅',
-    desc: '暖灰主色配細外框，極簡穩重，什麼內容放進來都不搶戲。',
+    desc: '暖灰主色配細外框，極簡穩重，甚麼內容放進來都不搶戲。',
     pattern: 'frame',
     titleFont: 'Noto Sans TC',
     titleWeight: 700,
