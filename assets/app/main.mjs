@@ -6,21 +6,21 @@
 //   #/r/<id>      已發佈的公開報導（免登入，sandbox iframe）
 // 所有畫面用 DOM API 建立（textContent），不使用 innerHTML。
 
-import { ApiError, createApi, detectMode } from './api.mjs?v=35d0871306';
-import { captureVideoFrame, resizePhoto } from './media.mjs?v=35d0871306';
-import { blocksToMarkdown, composeReport, groupByUnit } from '../report/compose.mjs?v=35d0871306';
-import { createSummarizer, ruleBasedSummarizer } from '../report/summarizer.mjs?v=35d0871306';
-import { canvasToJpegBytes, drawA4Ops, renderA4, renderA4Plan } from '../report/a4.mjs?v=35d0871306';
-import { mountA4Editor } from '../report/a4-editor.mjs?v=35d0871306';
-import { LAYOUTS, formatMetaLine, pageFillRatio, previewLayout, selectableLayoutIds } from '../report/a4-layout.mjs?v=35d0871306';
-import { THEMES, DEFAULT_THEME_ID, getTheme, isThemeId, themeThumbStyle } from '../report/themes.mjs?v=35d0871306';
-import { buildPdf } from '../report/pdf.mjs?v=35d0871306';
-import { createMarkdown, formatDate, formatDateRange, renderStandalone } from '../render.mjs?v=35d0871306';
-import { createTour } from './tour.mjs?v=35d0871306';
-import { helpView } from './help.mjs?v=35d0871306';
-import { createPhotoLoader } from './photos.mjs?v=35d0871306';
-import { renderRecordings, rulesEditor } from './recordings.mjs?v=35d0871306';
-import { createSnapshot } from './snapshot.mjs?v=35d0871306';
+import { ApiError, createApi, detectMode } from './api.mjs?v=0910379ab4';
+import { captureVideoFrame, resizePhoto } from './media.mjs?v=0910379ab4';
+import { blocksToMarkdown, composeReport, groupByUnit } from '../report/compose.mjs?v=0910379ab4';
+import { createSummarizer, ruleBasedSummarizer } from '../report/summarizer.mjs?v=0910379ab4';
+import { canvasToJpegBytes, drawA4Ops, renderA4, renderA4Plan } from '../report/a4.mjs?v=0910379ab4';
+import { mountA4Editor } from '../report/a4-editor.mjs?v=0910379ab4';
+import { LAYOUTS, formatMetaLine, pageFillRatio, previewLayout, selectableLayoutIds } from '../report/a4-layout.mjs?v=0910379ab4';
+import { THEMES, DEFAULT_THEME_ID, getTheme, isThemeId, themeThumbStyle } from '../report/themes.mjs?v=0910379ab4';
+import { buildPdf } from '../report/pdf.mjs?v=0910379ab4';
+import { createMarkdown, formatDate, formatDateRange, renderStandalone } from '../render.mjs?v=0910379ab4';
+import { createTour } from './tour.mjs?v=0910379ab4';
+import { helpView } from './help.mjs?v=0910379ab4';
+import { createPhotoLoader } from './photos.mjs?v=0910379ab4';
+import { renderRecordings, rulesEditor } from './recordings.mjs?v=0910379ab4';
+import { createSnapshot } from './snapshot.mjs?v=0910379ab4';
 
 const layoutNames = Object.fromEntries(LAYOUTS.map((l) => [l.id, l.name]));
 const THEME_KEY = 'rpt.report-theme';
@@ -190,7 +190,7 @@ const go = (hash) => {
 };
 
 async function getCss() {
-  if (cssText == null) cssText = await (await fetch(new URL('../styles.css?v=35d0871306', import.meta.url))).text();
+  if (cssText == null) cssText = await (await fetch(new URL('../styles.css?v=0910379ab4', import.meta.url))).text();
   return cssText;
 }
 
@@ -1661,19 +1661,18 @@ async function renderAdmin() {
   renderGlobalRules(rulesBox);
 }
 
-/** OpenAI 金鑰與模型（錄音轉逐字稿、AI 修正與彙整）。金鑰只寫不讀：畫面只顯示末 4 碼 */
+/** Claude（Anthropic）金鑰與模型（AI 修正與彙整）。金鑰只寫不讀：畫面只顯示末 4 碼 */
 async function renderAiConfig(box) {
   const err = h('p', { class: 'errors', role: 'alert' });
   const draw = (c) => {
-    const key = h('input', { type: 'password', name: 'openai-key', autocomplete: 'off', placeholder: c.hasKey ? `已設定（${c.keyHint}），要更換才填` : 'sk-…' });
-    const tm = h('input', { name: 'transcribe-model', value: c.transcribeModel, placeholder: c.defaults?.transcribeModel });
+    const key = h('input', { type: 'password', name: 'claude-key', autocomplete: 'off', placeholder: c.hasKey ? `已設定（${c.keyHint}），要更換才填` : 'sk-ant-…' });
     const cm = h('input', { name: 'chat-model', value: c.chatModel, placeholder: c.defaults?.chatModel });
     const mb = h('input', { type: 'number', name: 'audio-max-mb', min: 1, max: 4000, value: String(c.audioMaxMb) });
     const form = h(
       'form',
       { class: 'ai-form' },
-      field('OpenAI API 金鑰', key, c.fake ? '本機／示範模式使用模擬的 AI，不需要金鑰。' : '存在 Apps Script 的指令碼屬性（只有部署者看得到），不會傳到瀏覽器。'),
-      h('div', { class: 'row-2' }, field('轉錄模型', tm, `預設 ${c.defaults?.transcribeModel}；whisper-1、gpt-4o-transcribe 將於 2027-02-26 停用。`), field('AI 修正／彙整模型', cm, `預設 ${c.defaults?.chatModel}`)),
+      field('Claude（Anthropic）API 金鑰', key, c.fake ? '本機／示範模式使用模擬的 AI，不需要金鑰。' : '存在 Apps Script 的指令碼屬性（只有部署者看得到），不會傳到瀏覽器。'),
+      field('AI 修正／彙整模型', cm, `預設 ${c.defaults?.chatModel}；要更好的品質可改 claude-sonnet-5-5（費用較高）。`),
       field('錄音檔存到 Drive 的大小上限（MB）', mb),
       h(
         'div',
@@ -1685,7 +1684,7 @@ async function renderAiConfig(box) {
               type: 'button',
               text: '刪除金鑰',
               onclick: async () => {
-                if (!(await confirmDialog('刪除 OpenAI 金鑰？刪除後無法自動轉錄、AI 修正與彙整。', { title: '刪除金鑰', testid: 'delete-key-dialog' }))) return;
+                if (!(await confirmDialog('刪除 Claude API 金鑰？刪除後無法使用 AI 修正與彙整。', { title: '刪除金鑰', testid: 'delete-key-dialog' }))) return;
                 try {
                   draw(await api.call('ai.config.set', { clearKey: true }));
                   state.me = null;
@@ -1701,7 +1700,7 @@ async function renderAiConfig(box) {
       ev.preventDefault();
       err.textContent = '';
       try {
-        const data = { transcribeModel: tm.value, chatModel: cm.value, audioMaxMb: Number(mb.value) };
+        const data = { chatModel: cm.value, audioMaxMb: Number(mb.value) };
         if (key.value.trim()) data.apiKey = key.value.trim();
         draw(await api.call('ai.config.set', data));
         state.me = null; // 重新取得 me（AI 是否可用）
@@ -1710,13 +1709,13 @@ async function renderAiConfig(box) {
         err.textContent = errorText(e);
       }
     });
-    fill(box, h('h2', { text: 'OpenAI 設定（錄音轉逐字稿、AI 修正與彙整）' }), h('p', { 'data-testid': 'ai-status', class: 'hint', text: c.hasKey || c.fake ? '狀態：可以使用' : '狀態：尚未設定金鑰' }), form, err);
+    fill(box, h('h2', { text: 'Claude AI 設定（逐字稿 AI 修正與彙整）' }), h('p', { 'data-testid': 'ai-status', class: 'hint', text: c.hasKey || c.fake ? '狀態：可以使用' : '狀態：尚未設定金鑰' }), form, err);
   };
   fill(box, h('p', { text: '載入中…' }));
   try {
     draw(await api.call('ai.config.get'));
   } catch (e) {
-    fill(box, h('h2', { text: 'OpenAI 設定' }), h('p', { class: 'errors', text: isUnsupported(e) ? '後端尚未更新到 version 3，請重新發佈 Apps Script。' : errorText(e) }));
+    fill(box, h('h2', { text: 'Claude AI 設定' }), h('p', { class: 'errors', text: isUnsupported(e) ? '後端尚未更新到 version 3，請重新發佈 Apps Script。' : errorText(e) }));
   }
 }
 

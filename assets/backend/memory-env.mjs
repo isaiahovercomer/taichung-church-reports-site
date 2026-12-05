@@ -227,7 +227,7 @@ export function createMemoryEnv(opts = {}) {
     sendMail: (to, subject, body) => (opts.sendMail ? opts.sendMail(to, subject, body) : undefined),
     deployerEmail: () => opts.deployer || '',
     log: (msg) => (opts.log ? opts.log(msg) : undefined),
-    // opts.ai === false：模擬「尚未設定 OpenAI 金鑰」
+    // opts.ai === false：模擬「尚未設定 Claude API 金鑰」
     ai: opts.ai === false ? null : opts.ai || createFakeAi(),
     store,
   };

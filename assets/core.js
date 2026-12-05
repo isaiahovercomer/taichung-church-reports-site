@@ -25,14 +25,14 @@ var RptCore = (function () {
   'use strict';
 
   // ---------- 常數 ----------
-  // version 3：合併查詢加速（boot／action.open／photos.getMany）、協作者姓名與常用聯絡人、行動錄音逐字稿（OpenAI）
+  // version 3：合併查詢加速（boot／action.open／photos.getMany）、協作者姓名與常用聯絡人、行動錄音逐字稿（version 10 起 AI 改用 Claude）
   // version 8：產出發佈（outputs.publish／outputs.public／outputs.unpublish），outputs.save 支援 A4 圖檔
   // version 9：outputs.get 供前端查看／下載已存的產出
   // version 7：行動的單位／區域（units）、素材所屬單位（unitId）
   // version 6：總管理者批次刪除行動（actions.deleteMany）
   // version 5：登入時回傳首頁資料（auth.verifyCode withBoot）
   // version 4：行動日期區間（endDate）、防重複建立（requestId、同名同日合併）、刪除行動（actions.delete）
-  var RPT_VERSION_ = 9;
+  var RPT_VERSION_ = 10;
   var RPT_ADMIN_SEED_EMAILS_ = ['isaiah.overcomer@gmail.com'];
   var RPT_MAIL_SUBJECT_ = '台中市召會行動報導協作平台 登入驗證碼';
   var RPT_MAIL_SENDER_NAME_ = '台中市召會行動報導協作平台';
@@ -69,12 +69,14 @@ var RptCore = (function () {
     videoMaxMb: 'RPT_VIDEO_MAX_MB',
     audioMaxMb: 'RPT_AUDIO_MAX_MB',
     contactsPrefix: 'RPT_CONT_',
-    aiKey: 'RPT_OPENAI_KEY',
+    // version 10：AI 改用 Claude（Anthropic）；舊的 RPT_OPENAI_KEY 不再讀取
+    aiKey: 'RPT_ANTHROPIC_KEY',
     aiConfig: 'RPT_AI_CONFIG'
   };
-  // OpenAI 模型預設值（總管理者可在「總管理者名單」頁更改，不必改程式）。
-  // whisper-1／gpt-4o-transcribe 已公告 2027-02-26 停用，所以預設用 gpt-transcribe。
-  var RPT_AI_DEFAULTS_ = { transcribeModel: 'gpt-transcribe', chatModel: 'gpt-6-luna' };
+  // Claude 模型預設值（總管理者可在「總管理者名單」頁更改，不必改程式）。
+  // 逐字稿修正與彙整屬於較單純的工作，預設用較便宜、較快的 Haiku；要更好的品質可改 claude-sonnet-5-5。
+  // Claude 沒有語音轉文字：transcribeModel 只為相容舊設定保留，錄音轉錄已停用（請貼上逐字稿）。
+  var RPT_AI_DEFAULTS_ = { transcribeModel: '', chatModel: 'claude-haiku-5-5' };
   // 逐字稿規則（全站預設）：常用詞彙會放進轉錄提示，替換規則逐字套用，兩段說明給 AI 修正與彙整
   var RPT_DEFAULT_RULES_ = {
     vocabulary: [
@@ -1655,7 +1657,7 @@ var RptCore = (function () {
     return { photos: out };
   }
 
-  // ---------- OpenAI 設定（總管理者） ----------
+  // ---------- Claude（Anthropic）AI 設定（總管理者） ----------
   function aiConfig_(env) {
     var c = propJson_(env, RPT_P_.aiConfig, {});
     return {
@@ -1675,7 +1677,7 @@ var RptCore = (function () {
     return { ready: aiReady_(env), transcribeModel: c.transcribeModel, chatModel: c.chatModel, fake: !!(env.ai && env.ai.fake) };
   }
   function requireAi_(env) {
-    if (!aiReady_(env)) fail_('AI_NOT_READY', '尚未設定 OpenAI 金鑰，請總管理者到「總管理者名單」頁設定後再試');
+    if (!aiReady_(env)) fail_('AI_NOT_READY', '尚未設定 Claude API 金鑰，請總管理者到「總管理者名單」頁設定後再試');
   }
   function audioMaxMb_(env) {
     var n = Number(env.props.get(RPT_P_.audioMaxMb));
@@ -1720,7 +1722,7 @@ var RptCore = (function () {
     if (data.clearKey === true) env.props.del(RPT_P_.aiKey);
     else if (data.apiKey != null && trim_(data.apiKey)) {
       var k = trim_(data.apiKey);
-      if (!/^sk-[A-Za-z0-9_-]{20,300}$/.test(k)) fail_('BAD_INPUT', 'OpenAI 金鑰格式不正確（應為 sk- 開頭）');
+      if (!/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(k)) fail_('BAD_INPUT', 'Claude API 金鑰格式不正確（應為 sk-ant- 開頭）');
       env.props.set(RPT_P_.aiKey, k);
     }
     return getAiConfig_(env, ctx);
@@ -1821,7 +1823,7 @@ var RptCore = (function () {
   }
 
   // ---------- 行動錄音與逐字稿 ----------
-  // 流程：瀏覽器把錄音切成約 5 分鐘、16kHz 單聲道 WAV → transcribe.segment 一段一段送 OpenAI 轉錄 →
+  // 流程：瀏覽器把錄音切成約 5 分鐘、16kHz 單聲道 WAV → transcribe.segment 一段一段送去轉錄（version 10 起已停用） →
   //       全部完成後組成逐字稿 → 套用替換規則／AI 修正（transcript.correct，分段）→ 彙整重點（transcript.summarize）→ 加入素材。
   //       原始錄音可另外用 audio.createUpload 直傳到行動的 Drive 資料夾保存（選用）。
   function canWork_(ctx, action) {
@@ -1979,6 +1981,8 @@ var RptCore = (function () {
     data = data || {};
     var a = loadAction_(env, ctx, data.actionId);
     requireWork_(ctx, a);
+    // version 10：AI 改用 Claude，Claude 不提供語音轉文字；網站也已改成貼上逐字稿
+    if (!(env.ai && env.ai.fake)) fail_('AI_NOT_SUPPORTED', '錄音自動轉錄已停用（Claude 不提供語音轉文字），請先用手機或電腦轉好逐字稿再貼上');
     requireAi_(env);
     var L = limits_(env);
     var rec = loadRecording_(env, a, data.id);

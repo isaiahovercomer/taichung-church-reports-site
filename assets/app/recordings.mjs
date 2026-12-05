@@ -390,7 +390,7 @@ export function renderRecordings(ctx) {
         }),
         busy,
       ),
-      aiOff ? h('p', { class: 'hint', text: 'AI 修正與彙整需要總管理者先設定 OpenAI 金鑰；在那之前可以用「套用替換規則」並手動修改。' }) : null,
+      aiOff ? h('p', { class: 'hint', text: 'AI 修正與彙整需要總管理者先設定 Claude API 金鑰；在那之前可以用「套用替換規則」並手動修改。' }) : null,
       derr,
     );
   }
@@ -400,7 +400,7 @@ export function renderRecordings(ctx) {
     section,
     h('h2', { text: '行動逐字稿' }),
     h('p', { class: 'hint', text: '把行動的逐字稿貼進來（例如用手機或電腦的語音轉文字先轉好），再用 AI 修正、彙整重點，加入素材後就能直接用在報導撰寫。' }),
-    ai.ready ? null : h('p', { class: 'notice', 'data-testid': 'ai-not-ready', text: '總管理者尚未設定 OpenAI 金鑰，暫時不能用 AI 修正與彙整；可以先用「套用替換規則」並手動修改。' }),
+    ai.ready ? null : h('p', { class: 'notice', 'data-testid': 'ai-not-ready', text: '總管理者尚未設定 Claude API 金鑰，暫時不能用 AI 修正與彙整；可以先用「套用替換規則」並手動修改。' }),
     pasteBox,
     err,
     list,
