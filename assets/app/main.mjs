@@ -6,21 +6,21 @@
 //   #/r/<id>      已發佈的公開報導（免登入，sandbox iframe）
 // 所有畫面用 DOM API 建立（textContent），不使用 innerHTML。
 
-import { ApiError, createApi, detectMode } from './api.mjs?v=0910379ab4';
-import { captureVideoFrame, resizePhoto } from './media.mjs?v=0910379ab4';
-import { blocksToMarkdown, composeReport, groupByUnit } from '../report/compose.mjs?v=0910379ab4';
-import { createSummarizer, ruleBasedSummarizer } from '../report/summarizer.mjs?v=0910379ab4';
-import { canvasToJpegBytes, drawA4Ops, renderA4, renderA4Plan } from '../report/a4.mjs?v=0910379ab4';
-import { mountA4Editor } from '../report/a4-editor.mjs?v=0910379ab4';
-import { LAYOUTS, formatMetaLine, pageFillRatio, previewLayout, selectableLayoutIds } from '../report/a4-layout.mjs?v=0910379ab4';
-import { THEMES, DEFAULT_THEME_ID, getTheme, isThemeId, themeThumbStyle } from '../report/themes.mjs?v=0910379ab4';
-import { buildPdf } from '../report/pdf.mjs?v=0910379ab4';
-import { createMarkdown, formatDate, formatDateRange, renderStandalone } from '../render.mjs?v=0910379ab4';
-import { createTour } from './tour.mjs?v=0910379ab4';
-import { helpView } from './help.mjs?v=0910379ab4';
-import { createPhotoLoader } from './photos.mjs?v=0910379ab4';
-import { renderRecordings, rulesEditor } from './recordings.mjs?v=0910379ab4';
-import { createSnapshot } from './snapshot.mjs?v=0910379ab4';
+import { ApiError, createApi, detectMode } from './api.mjs?v=b72af7ebbc';
+import { captureVideoFrame, resizePhoto } from './media.mjs?v=b72af7ebbc';
+import { blocksToMarkdown, composeReport, groupByUnit } from '../report/compose.mjs?v=b72af7ebbc';
+import { createSummarizer, ruleBasedSummarizer } from '../report/summarizer.mjs?v=b72af7ebbc';
+import { canvasToJpegBytes, drawA4Ops, renderA4, renderA4Plan } from '../report/a4.mjs?v=b72af7ebbc';
+import { mountA4Editor } from '../report/a4-editor.mjs?v=b72af7ebbc';
+import { LAYOUTS, formatMetaLine, pageFillRatio, previewLayout, selectableLayoutIds } from '../report/a4-layout.mjs?v=b72af7ebbc';
+import { THEMES, DEFAULT_THEME_ID, getTheme, isThemeId, themeThumbStyle } from '../report/themes.mjs?v=b72af7ebbc';
+import { buildPdf } from '../report/pdf.mjs?v=b72af7ebbc';
+import { createMarkdown, formatDate, formatDateRange, renderStandalone } from '../render.mjs?v=b72af7ebbc';
+import { createTour } from './tour.mjs?v=b72af7ebbc';
+import { helpView } from './help.mjs?v=b72af7ebbc';
+import { createPhotoLoader } from './photos.mjs?v=b72af7ebbc';
+import { renderRecordings, rulesEditor } from './recordings.mjs?v=b72af7ebbc';
+import { createSnapshot } from './snapshot.mjs?v=b72af7ebbc';
 
 const layoutNames = Object.fromEntries(LAYOUTS.map((l) => [l.id, l.name]));
 const THEME_KEY = 'rpt.report-theme';
@@ -190,7 +190,7 @@ const go = (hash) => {
 };
 
 async function getCss() {
-  if (cssText == null) cssText = await (await fetch(new URL('../styles.css?v=0910379ab4', import.meta.url))).text();
+  if (cssText == null) cssText = await (await fetch(new URL('../styles.css?v=b72af7ebbc', import.meta.url))).text();
   return cssText;
 }
 
